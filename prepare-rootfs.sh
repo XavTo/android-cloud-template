@@ -5,10 +5,6 @@ properties=/rootfs/system/build.prop
 sed -i -E '/^(ro\.boot\.redroid_gpu_mode|redroid\.gpu\.mode|ro\.hardware\.hwcomposer|service\.adb\.tcp\.port|persist\.adb\.tcp\.port|ro\.adb\.secure|ro\.debuggable)=/d' "$properties"
 cat >> "$properties" <<'PROPERTIES'
 ro.boot.redroid_gpu_mode=guest
-ro.boot.redroid_width=480
-ro.boot.redroid_height=854
-ro.boot.redroid_dpi=220
-ro.boot.redroid_fps=20
 redroid.gpu.mode=guest
 ro.hardware.hwcomposer=redroid
 ro.adb.secure=1

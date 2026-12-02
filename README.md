@@ -32,7 +32,7 @@ Redeploy the service with its existing volume to keep installed apps and their d
 
 The emulator uses a ReDroid Android 15 x86-64 image. Use universal or x86-64 APKs. The web catalog downloads F-Droid releases with pinned SHA-256 checksums. Google Play services are absent. Apps requiring hardware graphics, ARM-only libraries or device certification may behave differently. Apps that need their own internet access depend on Android’s guest networking.
 
-Android runs using QEMU software emulation. The console uses a small display and sends new frames as they become available. Lightweight apps are the best fit. The browser console requires HTTPS authentication, and ADB stays inside the service.
+Android runs using QEMU software emulation. The console sends reduced-size JPEG previews and delivers each new frame as soon as it is captured. PNG capture is available as a fallback. Android apps still share the emulated CPU. Lightweight apps are the best fit. The browser console requires HTTPS authentication, and ADB stays inside the service.
 
 ## Manual setup
 

@@ -154,10 +154,10 @@ class Phone:
         self.key.chmod(0o600)
         self.run_dir = tempfile.TemporaryDirectory(prefix="android-cloud-")
         self.qmp = Path(self.run_dir.name) / "qmp"
-        self.system_disk = Path(self.run_dir.name) / "system.qcow2"
+        self.system_disk = Path(self.run_dir.name) / "system.ext4"
         self.adb_env["ADB_SERVER_SOCKET"] = f"localfilesystem:{Path(self.run_dir.name) / 'adb.sock'}"
-        await command("qemu-img", "create", "-q", "-f", "qcow2", "-F", "qcow2", "-b",
-                      str(APP / "android-base.qcow2"), str(self.system_disk), timeout=10)
+        await command('qemu-img', 'convert', '-q', '-f', 'qcow2', '-O', 'raw', '-S', '4k',
+                      str(APP / 'android-base.qcow2'), str(self.system_disk), timeout=120)
 
     async def start(self, ram, cpus, disk_mib):
         await self.prepare(disk_mib)
@@ -165,14 +165,13 @@ class Phone:
         self.qemu = await asyncio.create_subprocess_exec(
             "qemu-system-x86_64", "-nodefaults", "-display", "none", "-serial", "stdio", "-monitor", "none",
             "-qmp", f"unix:{self.qmp},server=on,wait=off", "-no-reboot",
-            "-machine", "q35", "-accel", "tcg,thread=multi,tb-size=128", "-cpu", "max", "-smp", str(cpus), "-m", str(ram),
+            "-machine", "q35", "-accel", "tcg,thread=multi", "-cpu", "max", "-smp", str(cpus), "-m", str(ram),
             "-kernel", str(APP / "linux-android"), "-append",
             "root=/dev/vda rw init=/init console=ttyS0 printk.devkmsg=on "
             "ip=10.0.2.15::10.0.2.2:255.255.255.0:redroid:eth0:off "
             "androidboot.hardware=redroid androidboot.selinux=permissive androidboot.redroid_gpu_mode=guest "
-            "androidboot.redroid_width=480 androidboot.redroid_height=854 androidboot.redroid_dpi=220 androidboot.redroid_fps=20 "
             f"railway.adbkey={public_key}",
-            "-drive", f"file={self.system_disk},format=qcow2,if=virtio,index=0,cache=writeback",
+            "-drive", f"file={self.system_disk},format=raw,if=virtio,index=0,cache=writeback",
             "-drive", f"file={self.disk},format=raw,if=virtio,index=1,cache=writeback",
             "-device", "virtio-rng-pci",
             "-netdev", "user,id=phone,ipv6=off", "-device", "virtio-net-pci,netdev=phone",
@@ -202,7 +201,6 @@ class Phone:
                 boot = (await self.shell("getprop", "sys.boot_completed", timeout=8)).strip()
                 if boot == b"1" and not self.ready.is_set():
                     for args in (
-                        ('wm', 'size', '480x854'), ('wm', 'density', '220'),
                         ('settings', 'put', 'global', 'window_animation_scale', '0'),
                         ('settings', 'put', 'global', 'transition_animation_scale', '0'),
                         ('settings', 'put', 'global', 'animator_duration_scale', '0'),
@@ -235,6 +233,15 @@ class Phone:
                     LOG.info("Waiting for Android control: %s (%s)", str(error) or "timeout", connection)
             await asyncio.sleep(8 if self.ready.is_set() else 4)
 
+    async def publish_frame(self, frame, width, height, content_type):
+        self.width, self.height = width, height
+        if frame != self.frame:
+            async with self.frame_changed:
+                self.frame = frame
+                self.frame_type = content_type
+                self.frame_number += 1
+                self.frame_changed.notify_all()
+
     async def capture_frames(self):
         failures = 0
         last_change = 0.0
@@ -244,9 +251,12 @@ class Phone:
             if now - self.requested_frame > 4:
                 await asyncio.sleep(0.18)
                 continue
+            if self.actions.locked():
+                await asyncio.sleep(0.06)
+                continue
             try:
                 if self.capture_mode == 'raw-jpeg':
-                    raw = await self.adb('exec-out', 'screencap', timeout=3)
+                    raw = await self.adb('exec-out', 'screencap', timeout=5)
                     frame, width, height = await asyncio.to_thread(encode_screenshot, raw)
                     content_type = 'image/jpeg'
                     failures = 0
@@ -257,20 +267,15 @@ class Phone:
                     width, height = struct.unpack_from('>II', frame, 16)
                     content_type = 'image/png'
                 self.capture_ms = round((time.monotonic() - now) * 1000)
-                self.width, self.height = width, height
                 if frame != self.frame:
-                    async with self.frame_changed:
-                        self.frame = frame
-                        self.frame_type = content_type
-                        self.frame_number += 1
-                        self.frame_changed.notify_all()
                     last_change = time.monotonic()
-            except (PhoneError, TimeoutError, ValueError, OSError):
+                await self.publish_frame(frame, width, height, content_type)
+            except (PhoneError, TimeoutError, ValueError, OSError) as exc:
                 if self.capture_mode == 'raw-jpeg':
                     failures += 1
                     if failures >= 3:
                         self.capture_mode = 'png'
-                        LOG.warning('Raw screen capture is unavailable. Using PNG frames.')
+                        LOG.warning('Raw screen capture is unavailable (%s). Using PNG frames.', str(exc) or 'timeout')
             interval = 0.125 if now - last_change < 1.5 else 0.30
             await asyncio.sleep(max(0.02, interval - (time.monotonic() - now)))
 
