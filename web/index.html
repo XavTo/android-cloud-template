@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7f8">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+  <title>Android Cloud</title>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-inner">
+      <div class="brand"><img src="/icon.svg" alt="" width="32" height="32">Android Cloud</div>
+      <p class="status" id="status" role="status">Connecting…</p>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="resource-notice" id="resource-notice" aria-labelledby="resource-title" hidden>
+      <h1 id="resource-title">This deployment needs more resources</h1>
+      <p>Android will start when the service meets these requirements.</p>
+      <ul id="resource-problems"></ul>
+      <p class="resource-footer" id="resource-footer"></p>
+      <a href="https://docs.railway.com/pricing/plans" target="_blank" rel="noopener noreferrer">Railway plan limits <span aria-hidden="true">↗</span></a>
+    </section>
+    <div class="workspace" id="workspace">
+      <section class="device" aria-labelledby="phone-title">
+        <header class="section-header">
+          <div>
+            <h1 id="phone-title">Device</h1>
+            <p class="subtle">Android 15 <span id="resolution" hidden></span></p>
+          </div>
+          <button type="button" class="button wake" data-key="wake" disabled>Wake screen</button>
+        </header>
+        <div class="stage">
+          <div class="device-frame">
+            <div class="display" id="display">
+              <img id="screen" alt="Android phone screen" draggable="false" hidden>
+              <div class="waiting" id="waiting"><span class="spinner" aria-hidden="true"></span><p>Starting Android…</p></div>
+            </div>
+          </div>
+        </div>
+        <nav class="navigation" aria-label="Android navigation">
+          <button type="button" data-key="back" disabled><span class="nav-icon back-icon" aria-hidden="true"></span>Back</button>
+          <button type="button" data-key="home" disabled><span class="nav-icon home-icon" aria-hidden="true"></span>Home</button>
+          <button type="button" data-key="recents" disabled><span class="nav-icon recents-icon" aria-hidden="true"></span>Recents</button>
+        </nav>
+        <p id="control-message" class="message" role="status" hidden></p>
+      </section>
+      <aside class="inspector" aria-label="Device tools">
+        <section class="apps" aria-labelledby="apps-title">
+          <header class="section-header">
+            <div><h2 id="apps-title">Applications</h2><p class="subtle">F-Droid catalog</p></div>
+          </header>
+          <ul class="catalog" id="catalog" aria-label="F-Droid applications"></ul>
+          <form class="import" id="import">
+            <div><label for="apk">Import an APK</label><p class="subtle" id="file-name">Up to 100 MB</p></div>
+            <label class="button file-button" id="file-button" aria-disabled="true">Choose APK
+              <input type="file" id="apk" accept=".apk,application/vnd.android.package-archive" aria-describedby="file-name" disabled>
+            </label>
+          </form>
+          <p id="app-message" class="message" role="status" hidden></p>
+        </section>
+        <section class="tools" aria-labelledby="typing-title">
+          <header class="section-header"><h2 id="typing-title">Keyboard</h2></header>
+          <form class="typing" id="typing">
+            <label for="text" class="sr-only">Text to send to Android</label>
+            <div class="input-row">
+              <input id="text" placeholder="Type into the active field" maxlength="160" autocomplete="off" disabled>
+              <button id="send" class="button primary" type="submit" disabled>Send</button>
+            </div>
+            <p class="subtle">Select a text field on the phone first.</p>
+          </form>
+        </section>
+        <p class="storage subtle" id="storage" hidden><span class="disk-icon" aria-hidden="true"></span>Apps and data are saved to a Railway volume.</p>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>

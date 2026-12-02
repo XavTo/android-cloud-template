@@ -1,0 +1,5 @@
+[
+  {"id":"org.fdroid.fdroid","name":"F-Droid","description":"Open-source app store","version":"1.23.5","icon":"store","url":"https://f-droid.org/repo/org.fdroid.fdroid_1023052.apk","sha256":"985f5181d48bb6bafd54083a048b391271e0ab28385881cc41294fb01a222762"},
+  {"id":"org.fossify.notes","name":"Fossify Notes","description":"Notes and lists","version":"1.7.0","icon":"notes","url":"https://f-droid.org/repo/org.fossify.notes_13.apk","sha256":"5a56e0e39cc488e1f3b947d3801006d3b7450ec73c67f03195c64c5fd3b6bced"},
+  {"id":"com.darkempire78.opencalculator","name":"OpenCalc","description":"Scientific calculator","version":"3.2.0","icon":"calculator","url":"https://f-droid.org/repo/com.darkempire78.opencalculator_53.apk","sha256":"2642613868a8a80f0ce963a4863bc153e7281b97b3bbdf36ca92a99dded7134a"}
+]
