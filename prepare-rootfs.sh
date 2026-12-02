@@ -11,6 +11,9 @@ ro.adb.secure=1
 ro.debuggable=1
 PROPERTIES
 cat > /rootfs/system/etc/init/railway-android.rc <<'ANDROID_INIT'
+on early-init
+    exec -- /system/bin/sh /system/etc/railway-display.sh
+
 on early-fs
     wait /dev/block/vdb 20
     mount ext4 /dev/block/vdb /data noatime nosuid nodev
@@ -38,6 +41,29 @@ service railway_boot_probe /system/bin/sh /system/etc/railway-boot-probe.sh
 on property:sys.boot_completed=1
     write /dev/kmsg "Railway Android boot completed"
 ANDROID_INIT
+cat > /rootfs/system/etc/railway-display.sh <<'ANDROID_DISPLAY'
+#!/system/bin/sh
+# ReDroid's container init does not import these arguments from the kernel command line.
+set -f
+for option in $(cat /proc/cmdline); do
+    case "$option" in
+        androidboot.redroid_width=*|androidboot.redroid_height=*|androidboot.redroid_dpi=*)
+            name=${option%%=*}
+            name=ro.boot.${name#androidboot.}
+            value=${option#*=}
+            case "$value" in ''|*[!0-9]*) continue ;; esac
+            if [ -z "$(getprop "$name")" ]; then
+                setprop "$name" "$value"
+            fi
+            if [ "$name" = ro.boot.redroid_dpi ] && [ -z "$(getprop ro.sf.lcd_density)" ]; then
+                setprop ro.sf.lcd_density "$value"
+            fi
+            ;;
+    esac
+done
+printf 'Railway Android display properties: %sx%s at %s dpi\n' \
+    "$(getprop ro.boot.redroid_width)" "$(getprop ro.boot.redroid_height)" "$(getprop ro.sf.lcd_density)" >/dev/kmsg
+ANDROID_DISPLAY
 cat > /rootfs/system/etc/railway-enroll.sh <<'ANDROID_ENROLL'
 #!/system/bin/sh
 if ! grep -q ' /data ext4 ' /proc/mounts; then

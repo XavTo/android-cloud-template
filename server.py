@@ -143,6 +143,8 @@ async def input_action(request):
             await device.input(*args)
     except (PhoneError, TimeoutError):
         return error("The phone did not respond.", 503)
+    finally:
+        device.refresh_after_action()
     return web.Response(status=204, headers={'Server-Timing': f'input;dur={(time.monotonic()-started)*1000:.0f}'})
 
 
@@ -244,6 +246,8 @@ async def open_app(request):
             await device.shell("am", "start", "--user", 0, "-n", component, timeout=14)
     except (PhoneError, TimeoutError):
         return error("The phone could not open this app.", 503)
+    finally:
+        device.refresh_after_action()
     return web.Response(status=204)
 
 

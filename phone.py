@@ -18,6 +18,8 @@ from resources import GRACE_SECONDS, preflight
 APP = Path(__file__).parent
 ADB_ENDPOINT = "127.0.0.1:15555"
 PNG_HEADER = b"\x89PNG\r\n\x1a\n"
+DISPLAY_MODES = {"performance": (480, 854, 213), "sharp": (720, 1280, 320)}
+VIEWER_TIMEOUT = 4
 LOG = logging.getLogger("android")
 
 
@@ -72,6 +74,8 @@ class Phone:
         self.ready = asyncio.Event()
         self.stopping = asyncio.Event()
         self.requested_frame = 0.0
+        self.capture_wakeup = asyncio.Event()
+        self.interactive_until = 0.0
         self.frame = b""
         self.frame_number = 0
         self.width = self.height = 0
@@ -162,6 +166,11 @@ class Phone:
     async def start(self, ram, cpus, disk_mib):
         await self.prepare(disk_mib)
         public_key = self.key.with_suffix(".pub").read_text().split()[0]
+        display_mode = os.environ.get("ANDROID_DISPLAY_MODE", "performance")
+        if display_mode not in DISPLAY_MODES:
+            LOG.warning("Use performance or sharp for ANDROID_DISPLAY_MODE. Starting in performance mode.")
+            display_mode = "performance"
+        width, height, density = DISPLAY_MODES[display_mode]
         self.qemu = await asyncio.create_subprocess_exec(
             "qemu-system-x86_64", "-nodefaults", "-display", "none", "-serial", "stdio", "-monitor", "none",
             "-qmp", f"unix:{self.qmp},server=on,wait=off", "-no-reboot",
@@ -170,6 +179,7 @@ class Phone:
             "root=/dev/vda rw init=/init console=ttyS0 printk.devkmsg=on "
             "ip=10.0.2.15::10.0.2.2:255.255.255.0:redroid:eth0:off "
             "androidboot.hardware=redroid androidboot.selinux=permissive androidboot.redroid_gpu_mode=guest "
+            f"androidboot.redroid_width={width} androidboot.redroid_height={height} androidboot.redroid_dpi={density} "
             f"railway.adbkey={public_key}",
             "-drive", f"file={self.system_disk},format=raw,if=virtio,index=0,cache=writeback",
             "-drive", f"file={self.disk},format=raw,if=virtio,index=1,cache=writeback",
@@ -180,7 +190,7 @@ class Phone:
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT, env={"PATH": os.defpath},
         )
         self.tasks = [asyncio.create_task(task()) for task in (self.watch_guest, self.wait_for_android, self.capture_frames)]
-        LOG.info("QEMU started")
+        LOG.info("QEMU started with the %s display (%s × %s)", display_mode, width, height)
 
     async def watch_guest(self):
         async for line in self.qemu.stdout:
@@ -193,13 +203,14 @@ class Phone:
     async def wait_for_android(self):
         start = time.monotonic()
         last_report = 0
+        failed_checks = 0
         while self.qemu.returncode is None:
             try:
                 state = (await self.adb("get-state", timeout=4)).strip()
                 if state != b"device":
                     raise PhoneError(state.decode(errors="replace"))
-                boot = (await self.shell("getprop", "sys.boot_completed", timeout=8)).strip()
-                if boot == b"1" and not self.ready.is_set():
+                failed_checks = 0
+                if not self.ready.is_set() and (await self.shell("getprop", "sys.boot_completed", timeout=8)).strip() == b"1":
                     for args in (
                         ('settings', 'put', 'global', 'window_animation_scale', '0'),
                         ('settings', 'put', 'global', 'transition_animation_scale', '0'),
@@ -214,7 +225,11 @@ class Phone:
                     self.ready.set()
                     LOG.info("Android ready in %.0fs", time.monotonic() - start)
             except (PhoneError, TimeoutError) as error:
+                failed_checks += 1
                 if self.ready.is_set():
+                    if failed_checks == 1:
+                        await asyncio.sleep(2)
+                        continue
                     self.ready.clear()
                     async with self.frame_changed:
                         self.frame = b''
@@ -242,14 +257,19 @@ class Phone:
                 self.frame_number += 1
                 self.frame_changed.notify_all()
 
+    def refresh_after_action(self):
+        self.interactive_until = time.monotonic() + 1.5
+        self.capture_wakeup.set()
+
     async def capture_frames(self):
         failures = 0
         last_change = 0.0
         while not self.stopping.is_set():
             await self.ready.wait()
+            self.capture_wakeup.clear()
             now = time.monotonic()
-            if now - self.requested_frame > 4:
-                await asyncio.sleep(0.18)
+            if now - self.requested_frame > VIEWER_TIMEOUT:
+                await self.capture_wakeup.wait()
                 continue
             if self.actions.locked():
                 await asyncio.sleep(0.06)
@@ -276,11 +296,17 @@ class Phone:
                     if failures >= 3:
                         self.capture_mode = 'png'
                         LOG.warning('Raw screen capture is unavailable (%s). Using PNG frames.', str(exc) or 'timeout')
-            interval = 0.125 if now - last_change < 1.5 else 0.30
-            await asyncio.sleep(max(0.02, interval - (time.monotonic() - now)))
+            interval = 0.125 if now < self.interactive_until or now - last_change < 1.5 else 0.75
+            try:
+                await asyncio.wait_for(self.capture_wakeup.wait(), max(0.02, interval - (time.monotonic() - now)))
+            except TimeoutError:
+                pass
 
     async def screen(self, previous, wait):
-        self.requested_frame = time.monotonic()
+        now = time.monotonic()
+        if now - self.requested_frame > VIEWER_TIMEOUT:
+            self.capture_wakeup.set()
+        self.requested_frame = now
         async with self.frame_changed:
             if wait and self.ready.is_set():
                 try:
