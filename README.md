@@ -1,40 +1,67 @@
-# Android Cloud
+# Android Cloud · Android 15 emulator on Railway
 
-Test Android 15 apps from a browser. Android Cloud runs in one Railway service with a persistent Railway volume. Use the on-screen controls, install apps from the web catalog, or upload your own APK.
+Android Cloud runs a browser-controlled Android 15 phone in a single Railway service. Install Android apps from the web catalog or upload an APK, control the phone over HTTPS, and keep installed apps and local data on a persistent Railway volume. It is built for lightweight manual app testing, APK smoke tests, and reproducing Android app behavior across sessions.
 
-[Deploy on Railway](https://railway.com/deploy/android-cloud)
+[Deploy Android Cloud on Railway](https://railway.com/deploy/android-cloud)
 
-## Requirements
+## How to deploy your Android phone
 
-Use Railway Hobby or higher with at least **4 GB of service RAM** and a **5 GB volume**. For better responsiveness, start with 4 vCPUs and a 6 GB memory limit. Railway bills for actual CPU, memory, storage and egress usage.
+1. Open the Railway template and select **Deploy Now**. Choose a workspace. Keep `USERNAME=android` or enter your preferred sign-in name.
+2. Open the **android-cloud-railway** service. Find the generated `ANDROID_ACCESS_PASSWORD` in **Variables**.
+3. Open the service's Railway HTTPS domain and sign in with `USERNAME` and `ANDROID_ACCESS_PASSWORD`. Wait for **Android online**. Building the first image and starting the emulator can take several minutes.
+4. Click or tap the screen to interact with Android. Drag to swipe and use **Back**, **Home**, or **Recents** to navigate. Focus a text field on Android before sending text from the **Keyboard** panel. Use the Android on-screen keyboard for non-ASCII characters.
 
-The Free and Trial plans fall below the minimum. The service displays the missing resources before starting Android, checks again every 15 seconds and stops after 10 minutes if it still cannot boot. If the deployment stops, adjust the service resources and redeploy. [Railway plan limits](https://docs.railway.com/pricing/plans)
+Each deployment of the template starts with a fresh phone and an independent password. Use the same service and its existing volume to resume testing across redeployments.
 
-## First launch
+## How to install Android apps
 
-1. Set `USERNAME` in the deployment form or in the service’s **Variables** tab. Its default is `android`.
-2. Open the Railway HTTPS domain and sign in with `USERNAME` and `ANDROID_ACCESS_PASSWORD`. The template generates a unique password for each deployment of the template. The same service retains its credentials during redeployments.
-3. Wait for **Android online**. Compiling the first image and starting the emulator can take several minutes.
-4. Install an app from the web catalog or select **Choose APK** to import a compatible file up to 100 MB. Select a field on the phone before typing into the keyboard panel.
+- **From the web catalog.** Select **Install** next to F-Droid, Fossify Notes, or OpenCalc. The service verifies the downloaded APK against its pinned SHA-256 checksum. Once installed, select **Open**.
+- **From an APK file.** Select **Choose APK** and pick one compatible APK up to 100 MB. Open the installed app from the Android launcher. Choose an x86-64 build or a universal APK that supports x86-64.
 
-Redeploy the service with its existing volume to keep installed apps and their data. Each new service starts with its own phone. The container uses one replica and the template mounts its volume at `/storage`.
+Android Cloud uses ReDroid 15 for x86-64. App compatibility depends on its native libraries and Android services. The image ships without Google Play Store or Google Play Services. Apps requiring Play certification or hardware graphics can be unsuitable for this emulator.
 
-## Variables
+## Railway requirements and performance
+
+| Resource | Requirement |
+| --- | --- |
+| Railway plan | Paid plan with sufficient memory and storage |
+| Service memory limit | At least 4 GB |
+| Persistent volume | At least 5 GB, mounted at `/storage` |
+| Replicas | One per phone |
+| Display | 480 × 854 by default. Set `ANDROID_DISPLAY_MODE=sharp` for 720 × 1280 |
+
+Free and Trial fall below the minimums. If the container starts and detects insufficient resources, the console explains what to fix. It checks every 15 seconds and stops after ten minutes if resources remain insufficient. Railway bills for resource usage. [Railway plan and pricing details](https://docs.railway.com/pricing/plans)
+
+The Marketplace template requests a 10 GB volume. If your plan cannot provision that size, follow the [manual setup](#manual-setup) with a 5 GB volume.
+
+QEMU emulates Android in software. Performance mode reduces the number of pixels Android renders, and the console prioritizes fresh frames during interaction. Lightweight apps are the best fit. If you have CPU and memory headroom, start by testing four guest vCPUs and a service memory limit of at least 6 GB. [Railway service metrics](https://docs.railway.com/observability/metrics)
+
+## Configuration
+
+Set these under **Variables** in the Railway service. Redeploy to apply changes.
 
 | Variable | Purpose | Default |
 | --- | --- | --- |
 | `USERNAME` | Browser sign-in name using letters, numbers, dots, underscores or hyphens | `android` |
-| `ANDROID_ACCESS_PASSWORD` | Browser password with at least 12 characters | Generated by Railway |
-| `ANDROID_RAM_MB` | Requested guest RAM. The service preserves 1.5 GiB for QEMU and the web console | `4096` |
+| `ANDROID_ACCESS_PASSWORD` | Browser password with at least 12 characters | Generated by the Railway template |
+| `ANDROID_RAM_MB` | Requested guest RAM. The service reserves 1.5 GiB outside the guest | `4096` |
 | `ANDROID_VCPUS` | Virtual CPU count inside Android | `3` |
-| `ANDROID_DISPLAY_MODE` | `performance` renders at 480 × 854. `sharp` restores the 720 × 1280 display | `performance` |
+| `ANDROID_DISPLAY_MODE` | `performance` for 480 × 854 or `sharp` for 720 × 1280 | `performance` |
 
-## Compatibility
+## Troubleshooting
 
-The emulator uses a ReDroid Android 15 x86-64 image. Use universal or x86-64 APKs. The web catalog downloads F-Droid releases with pinned SHA-256 checksums. Google Play services are absent. Apps requiring hardware graphics, ARM-only libraries or device certification may behave differently. Apps that need their own internet access depend on Android’s guest networking.
+### Why is the phone still starting?
 
-Android runs using QEMU software emulation. Performance mode reduces the work Android's software renderer does for each frame. The console captures more frequently during interaction and slows down when the image is idle. It sends JPEG previews with a PNG fallback. Lightweight apps are the best fit. The browser console requires HTTPS authentication, and ADB stays inside the service.
+The web console can respond while the Android guest is still booting. Wait for **Android online** before using the screen or installing an app. If the page reports missing resources, follow that message. If the service has stopped, adjust its resources and redeploy.
+
+### Why does the browser keep asking me to sign in?
+
+Use the service's HTTPS domain, the current `USERNAME`, and the value of `ANDROID_ACCESS_PASSWORD` from the same service. Each fresh copy of the template gets its own password. If your browser saved the credentials from a different deployment, try a private window.
+
+### Will installed apps and data survive a redeploy?
+
+Yes. Redeploy the same service and keep its existing Railway volume attached at `/storage`. The phone stores Android app installations and local data on that volume. Deleting it permanently removes the phone's data. [Railway volume documentation](https://docs.railway.com/volumes/reference)
 
 ## Manual setup
 
-Create a Railway service from this repository and use the Dockerfile builder. Attach a volume at `/storage`, generate an HTTPS domain targeting port `8080`, and set the variables above. Set the healthcheck to `/health`, the restart policy to **On Failure**, and `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=40` to give the phone time to flush disk writes during redeployments.
+Create a Railway service from this repository and use the Dockerfile builder. Attach a writable volume at `/storage` and generate a Railway HTTPS domain targeting port `8080`. Set `USERNAME` and a unique `ANDROID_ACCESS_PASSWORD`. Use one replica, the `/health` healthcheck, the **On Failure** restart policy, and `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=40` so Android can flush disk writes during redeployments. ADB stays inside the service.
