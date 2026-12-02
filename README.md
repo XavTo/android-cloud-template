@@ -2,7 +2,7 @@
 
 Test Android 15 apps from a browser. Android Cloud runs in one Railway service with a persistent Railway volume. Use the on-screen controls, install apps from the web catalog, or upload your own APK.
 
-[Deploy on Railway](https://railway.com/deploy/VRZY5l)
+[Deploy on Railway](https://railway.com/deploy/android-cloud)
 
 ## Requirements
 
